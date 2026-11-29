@@ -5,6 +5,7 @@ import {
     Param,
     ParseUUIDPipe,
     Post,
+    Put,
     UseGuards,
 } from '@nestjs/common';
 
@@ -21,6 +22,8 @@ import {
 } from './ai-assessement.dto';
 import { AiAssessmentService } from './ai-assessement.service';
 import { AiMonitoringService } from '../ai-monitoring/ai-monitoring.service';
+import { AssessmentAttemptService } from './assessment-attempt.service';
+import { SaveAttemptAnswerDto } from './assessment-attempt.dto';
 
 @Controller()
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -28,7 +31,66 @@ export class AiAssessmentController {
     constructor(
         private readonly assessment: AiAssessmentService,
         private readonly monitoring: AiMonitoringService,
+        private readonly attempts: AssessmentAttemptService,
     ) {}
+
+    @Post('goals/:goalId/levels/:levelId/attempts')
+    @Roles(UserRole.TEAM)
+    createAttempt(
+        @Param('goalId', ParseUUIDPipe) goalId: string,
+        @Param('levelId', ParseUUIDPipe) levelId: string,
+        @CurrentUser() user: AuthenticatedUser,
+    ) {
+        return this.attempts.createAttempt(goalId, levelId, user);
+    }
+
+    @Get('goals/:goalId/levels/:levelId/attempts')
+    @Roles(UserRole.TEAM)
+    listAttempts(
+        @Param('goalId', ParseUUIDPipe) goalId: string,
+        @Param('levelId', ParseUUIDPipe) levelId: string,
+        @CurrentUser() user: AuthenticatedUser,
+    ) {
+        return this.attempts.listAttempts(goalId, levelId, user);
+    }
+
+    @Get('attempts/:attemptId')
+    @Roles(UserRole.TEAM)
+    getAttempt(
+        @Param('attemptId', ParseUUIDPipe) attemptId: string,
+        @CurrentUser() user: AuthenticatedUser,
+    ) {
+        return this.attempts.getAttempt(attemptId, user);
+    }
+
+    @Put('attempts/:attemptId/answers/:questionId')
+    @Roles(UserRole.TEAM)
+    saveAnswer(
+        @Param('attemptId', ParseUUIDPipe) attemptId: string,
+        @Param('questionId', ParseUUIDPipe) questionId: string,
+        @Body() dto: SaveAttemptAnswerDto,
+        @CurrentUser() user: AuthenticatedUser,
+    ) {
+        return this.attempts.saveAnswer(attemptId, questionId, dto, user);
+    }
+
+    @Post('attempts/:attemptId/submit')
+    @Roles(UserRole.TEAM)
+    submitAttempt(
+        @Param('attemptId', ParseUUIDPipe) attemptId: string,
+        @CurrentUser() user: AuthenticatedUser,
+    ) {
+        return this.attempts.submitAttempt(attemptId, user);
+    }
+
+    @Get('attempts/:attemptId/result')
+    @Roles(UserRole.TEAM)
+    getAttemptResult(
+        @Param('attemptId', ParseUUIDPipe) attemptId: string,
+        @CurrentUser() user: AuthenticatedUser,
+    ) {
+        return this.attempts.getResult(attemptId, user);
+    }
 
     @Post('attempts/:attemptId/grade')
     @Roles(UserRole.TEAM)

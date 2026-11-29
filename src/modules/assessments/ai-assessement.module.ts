@@ -7,6 +7,7 @@ import { AI_ASSESSMENT_QUEUE, AiAssessmentService } from './ai-assessement.servi
 import { AiAssessmentProcessor } from './ai-assessement.processor';
 import { AiAssessmentController } from './ai-assessement.controller';
 import { AiMonitoringService } from '../ai-monitoring/ai-monitoring.service';
+import { AssessmentAttemptService } from './assessment-attempt.service';
 
 @Module({
     imports: [
@@ -16,6 +17,7 @@ import { AiMonitoringService } from '../ai-monitoring/ai-monitoring.service';
     controllers: [AiAssessmentController],
     providers: [
         AiAssessmentService,
+        AssessmentAttemptService,
         AiAssessmentProcessor,
         AiMonitoringService,
         AiProviderService,

@@ -27,7 +27,7 @@ import { AuthModule } from './modules/auth/auth.module';
 import { AdminKnowledgeManagementModule } from './modules/admin-knowledge-management/admin-knowledge-management.module';
 import { RenewalsModule } from './modules/renewals/renewals.module';
 import { BullModule } from '@nestjs/bullmq';
-import { AiAssessmentModule } from './modules/course/ai-assessement.module';
+import { AiAssessmentModule } from './modules/assessments/ai-assessement.module';
 import { KnowledgeBaseModule } from './modules/knowledge-base/knowledge-base.module';
 
 @Module({
