@@ -14,7 +14,7 @@ import { AuthenticatedUser } from '../auth/interfaces/authenticated-user.interfa
 import {
   CreateConsistencyCheckDto,
   ResolveUncertainCaseDto,
-} from './ai-assessement.dto';
+} from './dto/ai-assessement.dto';
 
 export const AI_ASSESSMENT_QUEUE = 'ai-assessment';
 

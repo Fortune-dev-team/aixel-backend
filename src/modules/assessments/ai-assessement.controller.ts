@@ -19,11 +19,11 @@ import { RolesGuard } from '../auth/guards/roles.guard';
 import {
     CreateConsistencyCheckDto,
     ResolveUncertainCaseDto,
-} from './ai-assessement.dto';
+} from './dto/ai-assessement.dto';
 import { AiAssessmentService } from './ai-assessement.service';
 import { AiMonitoringService } from '../ai-monitoring/ai-monitoring.service';
 import { AssessmentAttemptService } from './assessment-attempt.service';
-import { SaveAttemptAnswerDto } from './assessment-attempt.dto';
+import { SaveAttemptAnswerDto } from './dto/assessment-attempt.dto';
 
 @Controller()
 @UseGuards(JwtAuthGuard, RolesGuard)

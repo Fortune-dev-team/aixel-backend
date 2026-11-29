@@ -8,7 +8,7 @@ import { randomUUID } from 'node:crypto';
 import { DataSource } from 'typeorm';
 import type { AuthenticatedUser } from '../auth/interfaces/authenticated-user.interface';
 import { AiAssessmentService } from './ai-assessement.service';
-import { SaveAttemptAnswerDto } from './assessment-attempt.dto';
+import { SaveAttemptAnswerDto } from './dto/assessment-attempt.dto';
 
 interface AttemptOwnerRow {
   id: string;
