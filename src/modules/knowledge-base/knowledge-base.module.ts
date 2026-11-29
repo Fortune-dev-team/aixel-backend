@@ -21,5 +21,6 @@ import { ObjectStorageService } from '../../storage/object-storage.service';
     AiProviderService,
     ObjectStorageService,
   ],
+  exports: [KnowledgeBaseService, AiProviderService],
 })
 export class KnowledgeBaseModule {}
