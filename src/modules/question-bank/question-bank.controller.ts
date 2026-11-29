@@ -51,26 +51,41 @@ export class QuestionBankController {
     return this.questionBankService.findAll(query.page, query.limit);
   }
 
+  @Get(':id')
+  findOne(@Param('id', ParseUUIDPipe) id: string) {
+    return this.questionBankService.findOne(id);
+  }
+
   @Patch(':id')
   update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateQuestionDto,
+    @CurrentUser() user: AuthenticatedUser,
   ) {
-    return this.questionBankService.update(id, dto);
+    return this.questionBankService.update(id, dto, user);
   }
 
   @Delete(':id')
-  archive(@Param('id', ParseUUIDPipe) id: string) {
-    return this.questionBankService.archive(id);
+  archive(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.questionBankService.archive(id, user);
   }
 
   @Post(':id/approve')
-  approve(@Param('id', ParseUUIDPipe) id: string) {
-    return this.questionBankService.approve(id);
+  approve(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.questionBankService.approve(id, user);
   }
 
   @Post(':id/retire')
-  retire(@Param('id', ParseUUIDPipe) id: string) {
-    return this.questionBankService.retire(id);
+  retire(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.questionBankService.retire(id, user);
   }
 }

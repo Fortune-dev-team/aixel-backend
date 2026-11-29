@@ -3,6 +3,7 @@ import {
   PrimaryColumn,
   Column,
   CreateDateColumn,
+  UpdateDateColumn
 } from 'typeorm';
 
 @Entity({ name: 'questions' })
@@ -48,4 +49,13 @@ export class Question {
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date;
+
+  @Column({ type: 'integer', default: 1 })
+  version!: number;
+
+  @UpdateDateColumn({
+    name: 'update_at',
+    type: 'timestamptz',
+  })
+  updatedAt!: Date;
 }

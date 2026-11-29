@@ -68,6 +68,7 @@ export class QuestionBankService {
         rubricId: dto.rubricId ?? null,
         origin: dto.origin ?? null,
         status: 'DRAFT',
+        version: 1,
         generationRunId: null,
         createdBy: user.id,
       });
@@ -98,7 +99,7 @@ export class QuestionBankService {
     });
   }
 
-  async update(id: string, dto: UpdateQuestionDto) {
+  async update(id: string, dto: UpdateQuestionDto, user: AuthenticatedUser) {
     return this.dataSource.transaction(async (manager) => {
       const questionRepo = manager.getRepository(Question);
       const optionRepo = manager.getRepository(QuestionOption);
@@ -113,6 +114,12 @@ export class QuestionBankService {
         where: { questionId: id },
         order: { sortOrder: 'ASC' },
       });
+
+      // Simpan kondisi sebelum perubahan untuk audit log.
+      const beforeData = {
+        ...question,
+        options: existingOptions,
+      };
 
       const effectiveLevelId = dto.levelId ?? question.levelId;
       const effectiveStem = dto.stem ?? question.stem;
@@ -136,31 +143,60 @@ export class QuestionBankService {
 
       const updatedQuestion = await questionRepo.save(question);
 
-      if (options === undefined) {
-        return {
-          ...updatedQuestion,
-          options: existingOptions,
-        };
+      let savedOptions = existingOptions;
+
+      if (options !== undefined) {
+        await optionRepo.delete({ questionId: id });
+
+        const newOptions = options.map((option) =>
+          optionRepo.create({
+            id: crypto.randomUUID(),
+            questionId: id,
+            label: option.label,
+            optionText: option.optionText,
+            isCorrect: option.isCorrect,
+            scoreValue: option.scoreValue ?? null,
+            rationale: option.rationale ?? null,
+            sortOrder: option.sortOrder,
+          }),
+        );
+
+        savedOptions = newOptions.length
+          ? await optionRepo.save(newOptions)
+          : [];
       }
 
-      await optionRepo.delete({ questionId: id });
+      // Kondisi setelah perubahan.
+      const afterData = {
+        ...updatedQuestion,
+        options: savedOptions,
+      };
 
-      const newOptions = options.map((option) =>
-        optionRepo.create({
-          id: crypto.randomUUID(),
-          questionId: id,
-          label: option.label,
-          optionText: option.optionText,
-          isCorrect: option.isCorrect,
-          scoreValue: option.scoreValue ?? null,
-          rationale: option.rationale ?? null,
-          sortOrder: option.sortOrder,
-        }),
+      // Catat audit dalam transaksi yang sama.
+      await manager.query(
+        `
+        INSERT INTO audit_logs (
+          id,
+          actor_id,
+          action,
+          entity_type,
+          entity_id,
+          before_data,
+          after_data,
+          created_at
+        )
+        VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, NOW())
+      `,
+        [
+          crypto.randomUUID(),
+          user.id,
+          'UPDATE_QUESTION',
+          'QUESTION',
+          id,
+          JSON.stringify(beforeData),
+          JSON.stringify(afterData),
+        ],
       );
-
-      const savedOptions = newOptions.length
-        ? await optionRepo.save(newOptions)
-        : [];
 
       return {
         ...updatedQuestion,
@@ -206,36 +242,13 @@ export class QuestionBankService {
     };
   }
 
-  async archive(id: string) {
+  async findOne(id: string) {
     const question = await this.questionRepository.findOne({
       where: { id },
     });
 
     if (!question) {
-      throw new NotFoundException('Question not found');
-    }
-
-    question.status = 'ARCHIVED';
-
-    await this.questionRepository.save(question);
-
-    return {
-      message: 'Question archived successfully',
-      data: question,
-    };
-  }
-
-  async approve(id: string) {
-    const question = await this.questionRepository.findOne({
-      where: { id },
-    });
-
-    if (!question) {
-      throw new NotFoundException('Question not found');
-    }
-
-    if (question.status !== 'DRAFT') {
-      throw new BadRequestException('Only DRAFT questions can be approved');
+      throw new NotFoundException('Question tidak ditemukan');
     }
 
     const options = await this.questionOptionRepository.find({
@@ -243,44 +256,175 @@ export class QuestionBankService {
       order: { sortOrder: 'ASC' },
     });
 
-    await this.validateQuestionFormat(
-      question.levelId,
-      question.stem,
-      question.contextMd,
-      options,
-    );
-
-    question.status = 'APPROVED';
-
-    await this.questionRepository.save(question);
-
     return {
-      message: 'Question approved successfully',
-      data: question,
+      ...question,
+      options,
     };
   }
 
-  async retire(id: string) {
-    const question = await this.questionRepository.findOne({
-      where: { id },
+  async archive(id: string, user: AuthenticatedUser) {
+    return this.dataSource.transaction(async (manager) => {
+      const questionRepo = manager.getRepository(Question);
+
+      const question = await questionRepo.findOne({
+        where: { id },
+      });
+
+      if (!question) {
+        throw new NotFoundException('Question not found');
+      }
+
+      const beforeData = { ...question };
+
+      question.status = 'ARCHIVED';
+
+      const updatedQuestion = await questionRepo.save(question);
+
+      await this.writeQuestionAudit(
+        manager,
+        id,
+        user.id,
+        'ARCHIVE_QUESTION',
+        beforeData,
+        updatedQuestion,
+      );
+
+      return {
+        message: 'Question archived successfully',
+        data: updatedQuestion,
+      };
     });
+  }
 
-    if (!question) {
-      throw new NotFoundException('Question not found');
-    }
+  async approve(id: string, user: AuthenticatedUser) {
+    return this.dataSource.transaction(async (manager) => {
+      const questionRepo = manager.getRepository(Question);
+      const optionRepo = manager.getRepository(QuestionOption);
 
-    if (question.status !== 'APPROVED') {
-      throw new BadRequestException('Only APPROVED questions can be retired');
-    }
+      const question = await questionRepo.findOne({
+        where: { id },
+      });
 
-    question.status = 'RETIRED';
+      if (!question) {
+        throw new NotFoundException('Question not found');
+      }
 
-    await this.questionRepository.save(question);
+      if (question.status !== 'DRAFT') {
+        throw new BadRequestException('Only DRAFT questions can be approved');
+      }
 
-    return {
-      message: 'Question retired successfully',
-      data: question,
-    };
+      const options = await optionRepo.find({
+        where: { questionId: id },
+        order: { sortOrder: 'ASC' },
+      });
+
+      await this.validateQuestionFormat(
+        question.levelId,
+        question.stem,
+        question.contextMd,
+        options,
+      );
+
+      const beforeData = {
+        ...question,
+        options,
+      };
+
+      question.status = 'APPROVED';
+
+      const updatedQuestion = await questionRepo.save(question);
+
+      const afterData = {
+        ...updatedQuestion,
+        options,
+      };
+
+      await this.writeQuestionAudit(
+        manager,
+        id,
+        user.id,
+        'APPROVE_QUESTION',
+        beforeData,
+        afterData,
+      );
+
+      return {
+        message: 'Question approved successfully',
+        data: updatedQuestion,
+      };
+    });
+  }
+
+  async retire(id: string, user: AuthenticatedUser) {
+    return this.dataSource.transaction(async (manager) => {
+      const questionRepo = manager.getRepository(Question);
+
+      const question = await questionRepo.findOne({
+        where: { id },
+      });
+
+      if (!question) {
+        throw new NotFoundException('Question not found');
+      }
+
+      if (question.status !== 'APPROVED') {
+        throw new BadRequestException('Only APPROVED questions can be retired');
+      }
+
+      const beforeData = { ...question };
+
+      question.status = 'RETIRED';
+
+      const updatedQuestion = await questionRepo.save(question);
+
+      await this.writeQuestionAudit(
+        manager,
+        id,
+        user.id,
+        'RETIRE_QUESTION',
+        beforeData,
+        updatedQuestion,
+      );
+
+      return {
+        message: 'Question retired successfully',
+        data: updatedQuestion,
+      };
+    });
+  }
+
+  private async writeQuestionAudit(
+    manager: any,
+    questionId: string,
+    actorId: string,
+    action: string,
+    beforeData: object,
+    afterData: object,
+  ) {
+    await manager.query(
+      `
+      INSERT INTO audit_logs (
+        id,
+        actor_id,
+        action,
+        entity_type,
+        entity_id,
+        before_data,
+        after_data,
+        created_at
+      )
+      VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, NOW())
+    `,
+      [
+        crypto.randomUUID(),
+        actorId,
+        action,
+        'QUESTION',
+        questionId,
+        JSON.stringify(beforeData),
+        JSON.stringify(afterData),
+      ],
+    );
   }
 
   private async generateWithAi(dto: GenerateQuestionDto) {
