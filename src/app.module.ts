@@ -28,6 +28,8 @@ import { AdminKnowledgeManagementModule } from './modules/admin-knowledge-manage
 import { RenewalsModule } from './modules/renewals/renewals.module';
 import { BullModule } from '@nestjs/bullmq';
 import { AiAssessmentModule } from './modules/course/ai-assessement.module';
+import { KnowledgeBaseModule } from './modules/knowledge-base/knowledge-base.module';
+import { AiGenerationModule } from './modules/ai-generation/ai-generation.module';
 
 @Module({
   imports: [
@@ -64,6 +66,8 @@ import { AiAssessmentModule } from './modules/course/ai-assessement.module';
     UsersModule,
     AttributesModule,
     AdminKnowledgeManagementModule,
+    KnowledgeBaseModule,
+    AiGenerationModule,
     CourseMaterialsModule,
     QuestionBankModule,
     RubricsModule,
