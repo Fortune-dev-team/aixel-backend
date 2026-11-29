@@ -21,10 +21,13 @@ import { RulesModule } from './modules/rules/rules.module';
 import { RubricsModule } from './modules/rubrics/rubrics.module';
 import { QuestionBankModule } from './modules/question-bank/question-bank.module';
 import { CourseMaterialsModule } from './modules/course-materials/course-materials.module';
-import { KnowledgeBaseModule } from './modules/knowledge-base/knowledge-base.module';
 import { AttributesModule } from './modules/attributes/attributes.module';
 import { UsersModule } from './modules/users/users.module';
 import { AuthModule } from './modules/auth/auth.module';
+import { AdminKnowledgeManagementModule } from './modules/admin-knowledge-management/admin-knowledge-management.module';
+import { RenewalsModule } from './modules/renewals/renewals.module';
+import { BullModule } from '@nestjs/bullmq';
+import { AiAssessmentModule } from './modules/course/ai-assessement.module';
 
 @Module({
   imports: [
@@ -38,10 +41,29 @@ import { AuthModule } from './modules/auth/auth.module';
         synchronize: false,
       }),
     }),
+    BullModule.forRootAsync({
+    inject: [ConfigService],
+      useFactory: (config: ConfigService) => {
+        const redisUrl = new URL(config.getOrThrow<string>('REDIS_URL'));
+
+        return {
+          connection: {
+            host: redisUrl.hostname,
+            port: Number(redisUrl.port || 6379),
+            username: redisUrl.username || undefined,
+            password: redisUrl.password || undefined,
+            db: redisUrl.pathname.length > 1
+              ? Number(redisUrl.pathname.slice(1))
+              : 0,
+            tls: redisUrl.protocol === 'rediss:' ? {} : undefined,
+          },
+        };
+      },
+    }),
     AuthModule,
     UsersModule,
     AttributesModule,
-    KnowledgeBaseModule,
+    AdminKnowledgeManagementModule,
     CourseMaterialsModule,
     QuestionBankModule,
     RubricsModule,
@@ -54,12 +76,14 @@ import { AuthModule } from './modules/auth/auth.module';
     InterviewsModule,
     MemberAttributesModule,
     CertificatesModule,
+    RenewalsModule,
     NotificationsModule,
     DashboardsModule,
     AiMonitoringModule,
     InterventionsModule,
     AuditModule,
     HealthModule,
+    AiAssessmentModule,
   ],
   controllers: [AppController],
   providers: [AppService, Logger],
