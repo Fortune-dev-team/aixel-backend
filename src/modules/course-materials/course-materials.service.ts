@@ -1,4 +1,3 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import {
   Injectable,
   NotFoundException,
@@ -32,7 +31,6 @@ export class CourseMaterialsService {
 
     @InjectRepository(CourseMaterialSource)
     private readonly courseMaterialSourceRepository: Repository<CourseMaterialSource>,
-
   ) {}
   // logic buat endpoint list materi pembelajaran
   async findAll(goalId: string, levelId: string, user: AuthenticatedUser) {
@@ -213,25 +211,15 @@ export class CourseMaterialsService {
       },
     });
 
-    if (!goal || !goal.attributeId) {
+    const attributeId = goal?.attributeId;
+    if (!goal || !attributeId) {
       throw new NotFoundException('Goal not found for the current user.');
     }
 
-    const sources = await this.courseMaterialSourceRepository.find({
-      where: {
-        materialId: materialId
-      },
-    });
-
-    return {
-      ...material,
-      sources,
-    }
-    
     const level = await this.attributeLevelRepository.findOne({
       where: {
         id: levelId,
-        attributeId: goal.attributeId,
+        attributeId,
       },
     });
 
@@ -266,77 +254,4 @@ export class CourseMaterialsService {
       };
     });
   }
-
-  async approve(materialId: string, user: AuthenticatedUser) {
-    const material = await this.courseMaterialRepository.findOne({
-      where: { id: materialId },
-    });
-
-    if (!material) {
-      throw new NotFoundException(
-        `Material with ID ${materialId} not found.`,
-      );
-    }
-
-    if (material.status !== 'DRAFT') {
-      throw new BadRequestException(
-        'Only DRAFT materials can be approved'
-      )
-    }
-
-    material.status = 'APPROVED';
-    material.approvedBy = user.id;
-    material.approvedAt = new Date();
-
-    return this.courseMaterialRepository.save(material);
-  }
-
-  async archive(materialId: string) {
-    const material = await this.courseMaterialRepository.findOne({
-      where: { id: materialId },
-    });
-
-    if (!material) {
-      throw new NotFoundException(
-        `Material with ID ${materialId} not found`,
-      );
-    }
-
-    material.status = 'ARCHIVED';
-
-    return this.courseMaterialRepository.save(material);
-  }
-
-  async saveProgress(
-    userId: string,
-    goalId: string,
-    materialId: string,
-  ) {
-    const existingProgress =
-      await this.materialProgressRepository.findOne({
-        where: {
-          userId,
-          goalId,
-          materialId,
-        },
-      });
-
-    if (existingProgress) {
-      if (!existingProgress.completedAt) {
-        existingProgress.completedAt = new Date();
-      }
-
-      return this.materialProgressRepository.save(existingProgress);
-    }
-
-    const progress = this.materialProgressRepository.create({
-      userId,
-      goalId,
-      materialId,
-      completedAt: new Date(),
-    });
-
-    return this.materialProgressRepository.save(progress);
-  }
 }
-

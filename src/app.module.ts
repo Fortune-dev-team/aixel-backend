@@ -44,7 +44,7 @@ import { AiGenerationModule } from './modules/ai-generation/ai-generation.module
       }),
     }),
     BullModule.forRootAsync({
-    inject: [ConfigService],
+      inject: [ConfigService],
       useFactory: (config: ConfigService) => {
         const redisUrl = new URL(config.getOrThrow<string>('REDIS_URL'));
 
@@ -54,9 +54,10 @@ import { AiGenerationModule } from './modules/ai-generation/ai-generation.module
             port: Number(redisUrl.port || 6379),
             username: redisUrl.username || undefined,
             password: redisUrl.password || undefined,
-            db: redisUrl.pathname.length > 1
-              ? Number(redisUrl.pathname.slice(1))
-              : 0,
+            db:
+              redisUrl.pathname.length > 1
+                ? Number(redisUrl.pathname.slice(1))
+                : 0,
             tls: redisUrl.protocol === 'rediss:' ? {} : undefined,
           },
         };
@@ -88,7 +89,6 @@ import { AiGenerationModule } from './modules/ai-generation/ai-generation.module
     AuditModule,
     HealthModule,
     AiAssessmentModule,
-    KnowledgeBaseModule
     KnowledgeBaseModule,
   ],
   controllers: [AppController],

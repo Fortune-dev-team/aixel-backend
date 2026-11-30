@@ -2,15 +2,11 @@ import {
   Injectable,
   ForbiddenException,
   ConflictException,
-  Injectable,
-  ForbiddenException,
-  ConflictException,
   NotFoundException,
 } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import type { AuthenticatedUser } from '../auth/interfaces/authenticated-user.interface';
 
-import { MaterialProgress } from '../course/entities/material-progress.entity';
 interface MentorRow {
   id: string;
   full_name: string;
@@ -347,7 +343,7 @@ export class MentorService {
         candidate: candidates[0],
 
         materialProgress: materialProgressSummary,
-        
+
         summary: [
           {
             section: 'Tes Awal',
@@ -374,7 +370,6 @@ export class MentorService {
     };
   }
 
-}
   async listForGoal(user: AuthenticatedUser, goalId: string) {
     const goal = await this.dataSource.query(
       `
@@ -453,11 +448,7 @@ export class MentorService {
     };
   }
 
-  async getForGoal(
-    user: AuthenticatedUser,
-    goalId: string,
-    mentorId: string,
-  ) {
+  async getForGoal(user: AuthenticatedUser, goalId: string, mentorId: string) {
     const result = await this.listForGoal(user, goalId);
     const mentor = result.data.find((item) => item.id === mentorId);
 
