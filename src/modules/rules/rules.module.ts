@@ -1,33 +1,18 @@
+import { PrismaModule } from '../../database/prisma/prisma.module';
 import { Module } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import { PrismaPg } from '@prisma/adapter-pg';
-import { PrismaClient } from '@prisma/client';
 
 import { AuthModule } from '../auth/auth.module';
 
 import { RulesController } from './rules.controller';
-import { RulesService, PRISMA_CLIENT } from './rules.service';
+import { RulesService } from './rules.service';
 
 @Module({
-  imports: [AuthModule],
+  imports: [AuthModule, PrismaModule],
 
   controllers: [RulesController],
 
   providers: [
-    RulesService,
-
-    {
-      provide: PRISMA_CLIENT,
-
-      inject: [ConfigService],
-
-      useFactory: (config: ConfigService) =>
-        new PrismaClient({
-          adapter: new PrismaPg({
-            connectionString: config.getOrThrow<string>('DATABASE_URL'),
-          }),
-        }),
-    },
+    RulesService
   ],
 })
 export class RulesModule {}

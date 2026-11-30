@@ -1,4 +1,8 @@
+import { PrismaModule } from './database/prisma/prisma.module';
 import { Logger, Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { validateEnvironment } from './config/env.validation';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AppController } from './app.controller';
@@ -33,7 +37,9 @@ import { AiGenerationModule } from './modules/ai-generation/ai-generation.module
 
 @Module({
   imports: [
-    ConfigModule.forRoot({ isGlobal: true }),
+    ConfigModule.forRoot({ isGlobal: true, validate: validateEnvironment }),
+    ThrottlerModule.forRoot([{ ttl: 60_000, limit: 120 }]),
+    PrismaModule,
     TypeOrmModule.forRootAsync({
       inject: [ConfigService],
       useFactory: (configService: ConfigService) => ({
@@ -44,7 +50,7 @@ import { AiGenerationModule } from './modules/ai-generation/ai-generation.module
       }),
     }),
     BullModule.forRootAsync({
-      inject: [ConfigService],
+    inject: [ConfigService],
       useFactory: (config: ConfigService) => {
         const redisUrl = new URL(config.getOrThrow<string>('REDIS_URL'));
 
@@ -54,10 +60,9 @@ import { AiGenerationModule } from './modules/ai-generation/ai-generation.module
             port: Number(redisUrl.port || 6379),
             username: redisUrl.username || undefined,
             password: redisUrl.password || undefined,
-            db:
-              redisUrl.pathname.length > 1
-                ? Number(redisUrl.pathname.slice(1))
-                : 0,
+            db: redisUrl.pathname.length > 1
+              ? Number(redisUrl.pathname.slice(1))
+              : 0,
             tls: redisUrl.protocol === 'rediss:' ? {} : undefined,
           },
         };
@@ -89,9 +94,8 @@ import { AiGenerationModule } from './modules/ai-generation/ai-generation.module
     AuditModule,
     HealthModule,
     AiAssessmentModule,
-    KnowledgeBaseModule,
   ],
   controllers: [AppController],
-  providers: [AppService, Logger],
+  providers: [AppService, Logger, { provide: APP_GUARD, useClass: ThrottlerGuard }],
 })
 export class AppModule {}

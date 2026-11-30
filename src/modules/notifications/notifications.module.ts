@@ -1,32 +1,18 @@
+import { PrismaModule } from '../../database/prisma/prisma.module';
 import { Module } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import { PrismaPg } from '@prisma/adapter-pg';
-import { PrismaClient } from '@prisma/client';
 
 import { AuthModule } from '../auth/auth.module';
 
-import { NotificationsService, PRISMA_CLIENT } from './notifications.service';
+import { NotificationsService } from './notifications.service';
 import { NotificationsController } from './notifications.controller';
 
 @Module({
-  imports: [AuthModule],
+  imports: [AuthModule, PrismaModule],
 
   controllers: [NotificationsController],
 
   providers: [
-    NotificationsService,
-
-    {
-      provide: PRISMA_CLIENT,
-      inject: [ConfigService],
-
-      useFactory: (config: ConfigService) =>
-        new PrismaClient({
-          adapter: new PrismaPg({
-            connectionString: config.getOrThrow<string>('DATABASE_URL'),
-          }),
-        }),
-    },
+    NotificationsService
   ],
 
   exports: [NotificationsService],
