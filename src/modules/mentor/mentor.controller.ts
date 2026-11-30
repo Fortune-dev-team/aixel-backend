@@ -1,4 +1,3 @@
-
 import {
   Controller,
   Get,
@@ -12,30 +11,20 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import type { AuthenticatedUser } from '../auth/interfaces/authenticated-user.interface';
 
-@Controller('mentor')
+@Controller()
 @UseGuards(JwtAuthGuard)
 export class MentorController {
   constructor(
     private readonly mentorService: MentorService,
   ) {}
 
-  @Get('mentees/:id')
+  @Get('mentor/mentees/:id')
   getMenteeSummary(
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() user: AuthenticatedUser,
   ) {
     return this.mentorService.getMenteeSummary(id, user);
   }
-}
-import { CurrentUser } from '../auth/decorators/current-user.decorator';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
-import type { AuthenticatedUser } from '../auth/interfaces/authenticated-user.interface';
-import { MentorService } from './mentor.service';
-
-@Controller()
-@UseGuards(JwtAuthGuard)
-export class MentorController {
-  constructor(private readonly mentorService: MentorService) {}
 
   @Get('goals/:goalId/mentors')
   listForGoal(

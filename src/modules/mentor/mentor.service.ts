@@ -2,12 +2,10 @@ import {
   Injectable,
   ForbiddenException,
   ConflictException,
-  Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import type { AuthenticatedUser } from '../auth/interfaces/authenticated-user.interface';
-
 import { MaterialProgress } from '../course/entities/material-progress.entity';
 interface MentorRow {
   id: string;
@@ -371,7 +369,7 @@ export class MentorService {
       },
     };
   }
-}
+
   async listForGoal(user: AuthenticatedUser, goalId: string) {
     const goal = await this.dataSource.query(
       `

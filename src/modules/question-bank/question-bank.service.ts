@@ -68,7 +68,6 @@ export class QuestionBankService {
         rubricId: dto.rubricId ?? null,
         origin: dto.origin ?? null,
         status: 'DRAFT',
-        version: 1,
         generationRunId: null,
         createdBy: user.id,
       });
@@ -140,6 +139,8 @@ export class QuestionBankService {
       );
 
       Object.assign(question, updateData);
+
+      question.version = (question.version ?? 1) + 1;
 
       const updatedQuestion = await questionRepo.save(question);
 

@@ -3,7 +3,7 @@ import {
   PrimaryColumn,
   Column,
   CreateDateColumn,
-  UpdateDateColumn
+  UpdateDateColumn,
 } from 'typeorm';
 
 @Entity({ name: 'questions' })
@@ -54,7 +54,7 @@ export class Question {
   version!: number;
 
   @UpdateDateColumn({
-    name: 'update_at',
+    name: 'updated_at',
     type: 'timestamptz',
   })
   updatedAt!: Date;
