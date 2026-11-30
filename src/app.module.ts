@@ -88,6 +88,7 @@ import { AiGenerationModule } from './modules/ai-generation/ai-generation.module
     AuditModule,
     HealthModule,
     AiAssessmentModule,
+    KnowledgeBaseModule
     KnowledgeBaseModule,
   ],
   controllers: [AppController],
