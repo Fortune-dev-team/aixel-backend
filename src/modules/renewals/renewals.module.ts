@@ -1,11 +1,9 @@
+import { PrismaModule } from '../../database/prisma/prisma.module';
 import { Module } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import { PrismaPg } from '@prisma/adapter-pg';
-import { PrismaClient } from '@prisma/client';
 
 import { AuthModule } from '../auth/auth.module';
 
-import { RenewalsService, PRISMA_CLIENT } from './renewals.service';
+import { RenewalsService } from './renewals.service';
 import {
   AdminRenewalsController,
   MemberAttributeRenewalsController,
@@ -13,24 +11,14 @@ import {
 } from './renewals.controller';
 
 @Module({
-  imports: [AuthModule],
+  imports: [AuthModule, PrismaModule],
   controllers: [
     RenewalsController,
     MemberAttributeRenewalsController,
-    AdminRenewalsController,
+    AdminRenewalsController
   ],
   providers: [
-    RenewalsService,
-    {
-      provide: PRISMA_CLIENT,
-      inject: [ConfigService],
-      useFactory: (config: ConfigService) =>
-        new PrismaClient({
-          adapter: new PrismaPg({
-            connectionString: config.getOrThrow<string>('DATABASE_URL'),
-          }),
-        }),
-    },
+    RenewalsService
   ],
   exports: [RenewalsService],
 })

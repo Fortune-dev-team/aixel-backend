@@ -1,7 +1,11 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsString, MaxLength } from 'class-validator';
+import { IsString, MaxLength, IsUUID, IsOptional } from 'class-validator';
 
 export class CreateRenewalDto {
+  @ApiProperty({ description: 'ID atribut anggota yang akan diperpanjang' })
+  @IsOptional()
+  @IsUUID()
+  member_attribute_id?: string;
   @ApiProperty({
     description: 'Nama project yang digunakan sebagai evidence',
     example: 'Sistem Informasi Akademik',

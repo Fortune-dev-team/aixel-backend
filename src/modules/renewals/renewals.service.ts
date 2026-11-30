@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Inject,
   Injectable,
@@ -25,76 +26,10 @@ export class RenewalsService {
    * Membuat pengajuan renewal.
    */
   async create(userId: string, dto: CreateRenewalDto) {
-    const memberAttribute = await this.prisma.memberAttributes.findFirst({
-      where: {
-        user_id: userId,
-      },
-      orderBy: {
-        expires_at: 'desc',
-      },
-      select: {
-        id: true,
-        user_id: true,
-        attribute_id: true,
-        status: true,
-        expires_at: true,
-        Attributes_attribute_id: {
-          select: {
-            id: true,
-            code: true,
-            name: true,
-            validity_months: true,
-          },
-        },
-      },
-    });
-
-    if (!memberAttribute) {
-      throw new NotFoundException(
-        'Member attribute yang dimiliki user tidak ditemukan',
-      );
+    if (!dto.member_attribute_id) {
+      throw new BadRequestException('member_attribute_id wajib diisi agar renewal terikat ke atribut yang benar');
     }
-
-    if (!memberAttribute.attribute_id) {
-      throw new BadRequestException(
-        'Member attribute belum memiliki attribute',
-      );
-    }
-
-    const renewal = await this.prisma.attributeRefreshRequests.create({
-      data: {
-        member_attribute_id: memberAttribute.id,
-        user_id: userId,
-        status: 'SUBMITTED',
-        project_name: dto.project_name,
-        project_description: dto.project_description,
-        role_in_project: dto.role_in_project,
-        project_period: dto.project_period,
-        previous_expires_at: memberAttribute.expires_at,
-        submitted_at: new Date(),
-      },
-      select: {
-        id: true,
-        member_attribute_id: true,
-        user_id: true,
-        status: true,
-        project_name: true,
-        project_description: true,
-        role_in_project: true,
-        project_period: true,
-        previous_expires_at: true,
-        new_expires_at: true,
-        reviewed_by: true,
-        review_notes: true,
-        submitted_at: true,
-        reviewed_at: true,
-      },
-    });
-
-    return {
-      message: 'Pengajuan renewal berhasil dibuat',
-      data: renewal,
-    };
+    return this.createForMemberAttribute(userId, dto.member_attribute_id!, dto);
   }
 
   async createForMemberAttribute(
@@ -125,20 +60,27 @@ export class RenewalsService {
     if (existing) {
       throw new BadRequestException('Masih ada pengajuan renewal yang menunggu review');
     }
-    const renewal = await this.prisma.attributeRefreshRequests.create({
-      data: {
-        member_attribute_id: memberAttribute.id,
-        user_id: userId,
-        status: 'SUBMITTED',
-        project_name: dto.project_name,
-        project_description: dto.project_description,
-        role_in_project: dto.role_in_project,
-        project_period: dto.project_period,
-        previous_expires_at: memberAttribute.expires_at,
-        submitted_at: new Date(),
-      },
-    });
-    return { message: 'Pengajuan renewal berhasil dibuat', data: renewal };
+    try {
+      const renewal = await this.prisma.attributeRefreshRequests.create({
+        data: {
+          member_attribute_id: memberAttribute.id,
+          user_id: userId,
+          status: 'SUBMITTED',
+          project_name: dto.project_name,
+          project_description: dto.project_description,
+          role_in_project: dto.role_in_project,
+          project_period: dto.project_period,
+          previous_expires_at: memberAttribute.expires_at,
+          submitted_at: new Date(),
+        },
+      });
+      return { message: 'Pengajuan renewal berhasil dibuat', data: renewal };
+    } catch (error) {
+      if ((error as { code?: string }).code === 'P2002') {
+        throw new ConflictException('Masih ada pengajuan renewal yang menunggu review');
+      }
+      throw error;
+    }
   }
 
   async findRequestsForMemberAttribute(
@@ -276,7 +218,10 @@ export class RenewalsService {
     renewalId: string,
     dto: AddRenewalEvidenceDto,
   ) {
-    await this.findMineById(userId, renewalId);
+    const renewal = await this.findMineById(userId, renewalId);
+    if (renewal.status !== 'SUBMITTED') {
+      throw new BadRequestException('Evidence hanya dapat ditambahkan selama renewal berstatus SUBMITTED');
+    }
 
     if (!dto.url && !dto.file_key && !dto.file_name) {
       throw new BadRequestException(
@@ -471,9 +416,9 @@ export class RenewalsService {
       );
     }
 
-    if (renewal.status === 'APPROVED' || renewal.status === 'REJECTED') {
+    if (renewal.status !== 'SUBMITTED') {
       throw new BadRequestException(
-        'Renewal ini sudah memiliki keputusan review',
+        'Hanya renewal berstatus SUBMITTED yang dapat direview',
       );
     }
 
@@ -494,12 +439,18 @@ export class RenewalsService {
     if (newExpiresAt && Number.isNaN(newExpiresAt.getTime())) {
       throw new BadRequestException('new_expires_at tidak valid');
     }
+    if (
+      dto.decision === 'APPROVED' &&
+      renewal.previous_expires_at &&
+      newExpiresAt &&
+      newExpiresAt <= renewal.previous_expires_at
+    ) {
+      throw new BadRequestException('Tanggal kedaluwarsa baru harus lebih besar dari tanggal sebelumnya');
+    }
 
     const result = await this.prisma.$transaction(async (tx) => {
-      const updatedRenewal = await tx.attributeRefreshRequests.update({
-        where: {
-          id: renewalId,
-        },
+      const updatedCount = await tx.attributeRefreshRequests.updateMany({
+        where: { id: renewalId, status: 'SUBMITTED' },
         data: {
           status: dto.decision,
           new_expires_at: newExpiresAt,
@@ -508,14 +459,52 @@ export class RenewalsService {
           reviewed_at: new Date(),
         },
       });
+      if (updatedCount.count !== 1) {
+        throw new ConflictException('Renewal sudah diproses oleh admin lain');
+      }
+      const updatedRenewal = await tx.attributeRefreshRequests.findUniqueOrThrow({
+        where: { id: renewalId },
+      });
 
       if (dto.decision === 'APPROVED' && renewal.member_attribute_id) {
+        const evidenceCount = await tx.attributeRefreshEvidences.count({
+          where: { refresh_request_id: renewalId },
+        });
+        if (evidenceCount === 0) {
+          throw new BadRequestException('Renewal tidak dapat disetujui tanpa evidence');
+        }
         await tx.memberAttributes.update({
           where: {
             id: renewal.member_attribute_id,
           },
           data: {
             expires_at: newExpiresAt,
+          },
+        });
+      }
+
+      await tx.auditLogs.create({
+        data: {
+          actor_id: adminId,
+          action: 'RENEWAL_REVIEWED',
+          entity_type: 'attribute_refresh_requests',
+          entity_id: renewalId,
+          before_data: { status: 'SUBMITTED' },
+          after_data: { status: dto.decision, new_expires_at: newExpiresAt?.toISOString() ?? null },
+          reason: dto.review_notes,
+        },
+      });
+
+      if (renewal.user_id) {
+        await tx.notifications.create({
+          data: {
+            user_id: renewal.user_id,
+            type: 'RENEWAL_REVIEW',
+            title: dto.decision === 'APPROVED' ? 'Renewal disetujui' : 'Renewal ditolak',
+            body: dto.decision === 'APPROVED'
+              ? 'Pengajuan perpanjangan atribut Anda telah disetujui.'
+              : 'Pengajuan perpanjangan atribut Anda ditolak. Periksa catatan review.',
+            data: { renewalId, decision: dto.decision },
           },
         });
       }

@@ -649,6 +649,98 @@ export class InterviewsService {
         [interviewId],
       );
 
+      let issuedMemberAttributeId: string | null = null;
+      let issuedCertificateNumber: string | null = null;
+      if (dto.decision === 'APPROVED') {
+        const levelThree = await manager.query(
+          `SELECT glp.id
+           FROM goal_level_progress glp
+           JOIN attribute_levels al ON al.id = glp.level_id
+           WHERE glp.goal_id = $1 AND al.level_number = 3
+           LIMIT 1 FOR UPDATE OF glp`,
+          [interview.goal_id],
+        );
+        if (!levelThree[0]) {
+          throw new ConflictException('Progres Level 3 tidak ditemukan; pencapaian atribut tidak dapat diterbitkan');
+        }
+
+        const attributeRows = await manager.query(
+          `SELECT validity_months FROM attributes WHERE id = $1`,
+          [interview.attribute_id],
+        );
+        const validityMonths = Math.max(1, Number(attributeRows[0]?.validity_months ?? 12));
+        const achievedAt = new Date();
+        const expiresAt = new Date(achievedAt);
+        const originalDay = expiresAt.getUTCDate();
+        expiresAt.setUTCMonth(expiresAt.getUTCMonth() + validityMonths);
+        if (expiresAt.getUTCDate() !== originalDay) expiresAt.setUTCDate(0);
+
+        const existingAttribute = await manager.query(
+          `SELECT id FROM member_attributes WHERE interview_evaluation_id = $1 LIMIT 1`,
+          [evaluationId],
+        );
+        if (!existingAttribute[0]) {
+          issuedMemberAttributeId = randomUUID();
+          await manager.query(
+            `INSERT INTO member_attributes
+              (id, user_id, attribute_id, origin, goal_id, interview_evaluation_id,
+               approved_by_mentor_id, achieved_at, valid_from, expires_at, status,
+               is_accepting_mentees, created_at, updated_at)
+             VALUES ($1, $2, $3, 'INTERVIEW', $4, $5, $6, $7, $7, $8, 'ACTIVE', false, NOW(), NOW())`,
+            [issuedMemberAttributeId, interview.mentee_id, interview.attribute_id, interview.goal_id,
+             evaluationId, user.id, achievedAt, expiresAt],
+          );
+        } else {
+          issuedMemberAttributeId = existingAttribute[0].id;
+        }
+
+        const existingCertificate = await manager.query(
+          `SELECT certificate_number FROM certificates WHERE member_attribute_id = $1 LIMIT 1`,
+          [issuedMemberAttributeId],
+        );
+        if (existingCertificate[0]) {
+          issuedCertificateNumber = existingCertificate[0].certificate_number;
+        } else {
+          issuedCertificateNumber = `AIXEL-${achievedAt.getFullYear()}-${randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase()}`;
+          await manager.query(
+            `INSERT INTO certificates
+              (id, member_attribute_id, user_id, attribute_id, certificate_number,
+               verification_code, issued_at, valid_until, status)
+             VALUES ($1, $2, $3, $4, $5, $6, NOW(), $7, 'ACTIVE')`,
+            [randomUUID(), issuedMemberAttributeId, interview.mentee_id,
+             interview.attribute_id, issuedCertificateNumber, randomUUID(), expiresAt],
+          );
+        }
+
+        await manager.query(
+          `UPDATE goal_level_progress
+           SET status = 'PASSED', passed_at = NOW(), updated_at = NOW()
+           WHERE id = $1`,
+          [levelThree[0].id],
+        );
+        await manager.query(
+          `UPDATE goals SET status = 'COMPLETED', completed_at = NOW()
+           WHERE id = $1 AND user_id = $2`,
+          [interview.goal_id, interview.mentee_id],
+        );
+      }
+
+      await manager.query(
+        `INSERT INTO notifications (id, user_id, type, title, body, data, created_at)
+         VALUES ($1, $2, 'INTERVIEW_EVALUATION', $3, $4, $5::jsonb, NOW())`,
+        [
+          randomUUID(),
+          interview.mentee_id,
+          'Hasil wawancara tersedia',
+          dto.decision === 'APPROVED'
+            ? 'Wawancara Anda disetujui dan atribut kompetensi telah diterbitkan.'
+            : 'Wawancara Anda belum disetujui. Silakan tinjau catatan perbaikan.',
+          JSON.stringify({ interviewId, evaluationId, decision: dto.decision,
+            memberAttributeId: issuedMemberAttributeId,
+            certificateNumber: issuedCertificateNumber }),
+        ],
+      );
+
       await this.writeAudit(
         manager,
         user.id,
