@@ -218,3 +218,25 @@ production.
 
 Gunakan URI versioning agar perubahan kontrak dapat dikelola secara
 eksplisit. Perubahan breaking sebaiknya diperkenalkan pada versi baru.
+
+## 10. Assessment attempts
+
+The following authenticated TEAM routes are implemented in the assessment
+module. Each route checks that the active goal or attempt belongs to the
+current user.
+
+| Method | Route | Behavior |
+| --- | --- | --- |
+| `POST` | `/api/v1/goals/:goalId/levels/:levelId/attempts` | Starts or resumes an in-progress attempt using approved questions not used by an earlier attempt for the same goal and level. |
+| `GET` | `/api/v1/goals/:goalId/levels/:levelId/attempts` | Lists the current user's attempt history for that level. |
+| `GET` | `/api/v1/attempts/:attemptId` | Returns the attempt questions, safe answer options, current answers, and status. |
+| `PUT` | `/api/v1/attempts/:attemptId/answers/:questionId` | Autosaves `{ "selectedOptionId": "<uuid>" }` or `{ "answerText": "..." }`. |
+| `POST` | `/api/v1/attempts/:attemptId/submit` | Requires all questions answered, locks further answer changes, and grades objective answers immediately or queues written answers for AI grading. |
+| `GET` | `/api/v1/attempts/:attemptId/result` | Returns the owner's score, pass status, feedback, and answer results. |
+
+Retakes require a fresh set of approved questions. Attempt creation reuses
+an existing in-progress attempt and enforces the configured system attempt
+limit and level retry limit. A passed level unlocks its next configured level; a failed
+attempt leaves that level available for a retake. Passing uses the level's
+`pass_score`, falling back to `learning.default_pass_score`; written answers
+must also meet `learning.minimum_criterion_score` on every rubric criterion.

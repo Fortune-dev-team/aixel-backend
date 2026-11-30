@@ -61,6 +61,7 @@ export class CourseService {
       where: {
         userId: user.id,
         attributeId: level.attributeId,
+        status: 'ACTIVE',
       },
     });
 
@@ -83,19 +84,19 @@ export class CourseService {
         userId: user.id,
         goalId: goal.id,
         materialId: material.id,
-      }
+      },
     });
 
     if (!progress) {
-        progress = this.materialProgressRepository.create({
-            id: randomUUID(),
-            userId: user.id,
-            goalId: goal.id,
-            materialId: material.id,
-            completedAt: new Date(),
-        });
+      progress = this.materialProgressRepository.create({
+        id: randomUUID(),
+        userId: user.id,
+        goalId: goal.id,
+        materialId: material.id,
+        completedAt: new Date(),
+      });
     } else {
-        progress.completedAt = new Date();
+      progress.completedAt = new Date();
     }
 
     await this.materialProgressRepository.save(progress);

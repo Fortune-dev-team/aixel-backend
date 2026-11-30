@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { TypeOrmModule } from '@nestjs/typeorm'
 
 import { AuthModule } from '../auth/auth.module';
 import { MentorController } from './mentor.controller';
@@ -11,6 +12,8 @@ import { MentorRequest } from './entities/mentor-request.entity';
     TypeOrmModule.forFeature([MentorRequest]),
     AuthModule,
   ],
+  imports: [TypeOrmModule.forFeature([MentorRequest])],
+  imports: [AuthModule],
   controllers: [MentorController],
   providers: [MentorService],
   exports: [MentorService],
