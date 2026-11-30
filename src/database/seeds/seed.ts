@@ -59,7 +59,7 @@ async function main() {
         title: 'Foundation',
         description: 'Sample introductory level',
         miller_stage: 'KNOWS',
-        pass_score: 70,
+        pass_score: 60,
         max_retry: 3,
         question_count: 5,
         },
@@ -82,9 +82,8 @@ async function main() {
 
     const rules = [
         { key: 'app.name', value: 'Aixel', value_type: 'string', description: 'Application name' },
-        { key: 'learning.default_pass_score', value: 70, value_type: 'number', description: 'Default learning pass score' },
+        { key: 'learning.default_pass_score', value: 60, value_type: 'number', description: 'Default learning pass score' },
         { key: 'learning.max_attempts', value: 3, value_type: 'number', description: 'Default maximum attempts' },
-        { key: 'learning.minimum_criterion_score', value: 2, value_type: 'number', description: 'Minimum passing score for every rubric criterion' },
         { key: 'ai.grading_confidence_threshold', value: 0.75, value_type: 'number', description: 'Confidence threshold for AI grading' },
     ];
     for (const rule of rules) {

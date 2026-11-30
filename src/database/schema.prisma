@@ -505,6 +505,7 @@ model GoalLevelProgress {
   AttributeLevels_level_id AttributeLevels? @relation("AttributeLevels_level_id", fields: [level_id], references: [id], onDelete: SetNull)
   LevelAttempts_goal_level_progress_id_items LevelAttempts[] @relation("GoalLevelProgress_goal_level_progress_id")
   MentorRequests_goal_level_progress_id_items MentorRequests[] @relation("GoalLevelProgress_goal_level_progress_id")
+  @@unique([goal_id, level_id])
   @@index([goal_id])
   @@index([level_id])
   @@map("goal_level_progress")
@@ -563,6 +564,7 @@ model AttemptAnswers {
   @@index([attempt_id])
   @@index([question_id])
   @@index([selected_option_id])
+  @@unique([attempt_id, question_id])
   @@map("attempt_answers")
 }
 
@@ -723,7 +725,7 @@ model Interviews {
 
 model InterviewSlots {
   id String @db.Uuid @id @default(uuid())
-  interview_id String? @db.Uuid @unique
+  interview_id String? @db.Uuid
   proposed_by String? @db.Uuid
   proposer_role String?
   start_at DateTime? @db.Timestamptz(6)
