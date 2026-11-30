@@ -1,12 +1,13 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 
 import { Goal } from './entities/goal.entity';
 import { AttributeLevel } from './entities/attribute-level.entity';
 import { CourseMaterial } from './entities/course-material.entity';
-
 import type { AuthenticatedUser } from '../auth/interfaces/authenticated-user.interface';
+import { MaterialProgress } from './entities/material-progress.entity';
+import { CourseMaterialSource } from './entities/course-material-source.entity';
 
 @Injectable()
 export class CourseMaterialsService {
@@ -19,6 +20,13 @@ export class CourseMaterialsService {
 
     @InjectRepository(CourseMaterial)
     private readonly courseMaterialRepository: Repository<CourseMaterial>,
+
+    @InjectRepository(MaterialProgress)
+    private readonly materialProgressRepository: Repository<MaterialProgress>,
+
+    @InjectRepository(CourseMaterialSource)
+    private readonly courseMaterialSourceRepository: Repository<CourseMaterialSource>,
+
   ) {}
   // logic buat endpoint list materi pembelajaran
   async findAll(goalId: string, levelId: string, user: AuthenticatedUser) {
@@ -117,7 +125,89 @@ export class CourseMaterialsService {
         )
     }
 
-    return material;
+    const sources = await this.courseMaterialSourceRepository.find({
+      where: {
+        materialId: materialId
+      },
+    });
+
+    return {
+      ...material,
+      sources,
+    }
     
   }
+
+  async approve(materialId: string, user: AuthenticatedUser) {
+    const material = await this.courseMaterialRepository.findOne({
+      where: { id: materialId },
+    });
+
+    if (!material) {
+      throw new NotFoundException(
+        `Material with ID ${materialId} not found.`,
+      );
+    }
+
+    if (material.status !== 'DRAFT') {
+      throw new BadRequestException(
+        'Only DRAFT materials can be approved'
+      )
+    }
+
+    material.status = 'APPROVED';
+    material.approvedBy = user.id;
+    material.approvedAt = new Date();
+
+    return this.courseMaterialRepository.save(material);
+  }
+
+  async archive(materialId: string) {
+    const material = await this.courseMaterialRepository.findOne({
+      where: { id: materialId },
+    });
+
+    if (!material) {
+      throw new NotFoundException(
+        `Material with ID ${materialId} not found`,
+      );
+    }
+
+    material.status = 'ARCHIVED';
+
+    return this.courseMaterialRepository.save(material);
+  }
+
+  async saveProgress(
+    userId: string,
+    goalId: string,
+    materialId: string,
+  ) {
+    const existingProgress =
+      await this.materialProgressRepository.findOne({
+        where: {
+          userId,
+          goalId,
+          materialId,
+        },
+      });
+
+    if (existingProgress) {
+      if (!existingProgress.completedAt) {
+        existingProgress.completedAt = new Date();
+      }
+
+      return this.materialProgressRepository.save(existingProgress);
+    }
+
+    const progress = this.materialProgressRepository.create({
+      userId,
+      goalId,
+      materialId,
+      completedAt: new Date(),
+    });
+
+    return this.materialProgressRepository.save(progress);
+  }
 }
+

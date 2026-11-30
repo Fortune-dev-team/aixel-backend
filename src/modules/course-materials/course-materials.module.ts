@@ -7,6 +7,10 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { Goal } from './entities/goal.entity';
 import { AttributeLevel } from './entities/attribute-level.entity';
 import { CourseMaterial } from './entities/course-material.entity';
+import { CourseMaterialsAdminController } from './course-materials-admin.controller';
+import { MaterialProgress } from './entities/material-progress.entity';
+import { CourseMaterialSource } from './entities/course-material-source.entity';
+
 
 @Module({
   imports: [
@@ -14,10 +18,12 @@ import { CourseMaterial } from './entities/course-material.entity';
     TypeOrmModule.forFeature([
       Goal,
       AttributeLevel,
-      CourseMaterial
+      CourseMaterial,
+      MaterialProgress,
+      CourseMaterialSource
     ])
   ],
-  controllers: [CourseMaterialsController],
+  controllers: [CourseMaterialsController, CourseMaterialsAdminController],
   providers: [CourseMaterialsService],
 })
 export class CourseMaterialsModule {}
