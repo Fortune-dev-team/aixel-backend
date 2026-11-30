@@ -21,75 +21,75 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import { UserRole } from '../auth/enums/user-role.enum';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import type { AuthenticatedUser } from '../auth/interfaces/authenticated-user.interface';
-
 import { KnowledgeBaseService } from './knowledge-base.service';
 import { SearchKnowledgeDto } from './dto/search-knowledge.dto';
+import { UploadKnowledgeSourceDto } from './dto/upload-knowledge-sources.dto';
 import { KNOWLEDGE_INGESTION_QUEUE } from './knowledge-ingestion.processor';
 
 @Controller()
 @UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.ADMIN)
 export class KnowledgeBaseController {
     constructor(
         private readonly knowledgeBase: KnowledgeBaseService,
-        @InjectQueue(KNOWLEDGE_INGESTION_QUEUE)
-        private readonly ingestionQueue: Queue,
+        @InjectQueue(KNOWLEDGE_INGESTION_QUEUE) private readonly ingestionQueue: Queue,
     ) {}
 
     @Post('admin/knowledge-sources/upload')
-    @Roles(UserRole.ADMIN)
-    @UseInterceptors(
-        FileInterceptor('file', {
-            storage: memoryStorage(),
-            limits: { fileSize: 10 * 1024 * 1024 },
-        }),
-    )
+    @UseInterceptors(FileInterceptor('file', {
+        storage: memoryStorage(),
+        limits: { fileSize: 10 * 1024 * 1024, files: 1 },
+    }))
     async upload(
         @UploadedFile() file: Express.Multer.File | undefined,
-        @Body('title') title: string,
-        @Body('attributeId') attributeId: string | undefined,
-        @Body('levelId') levelId: string | undefined,
+        @Body() dto: UploadKnowledgeSourceDto,
         @CurrentUser() user: AuthenticatedUser,
     ) {
-        if (!file) throw new BadRequestException('Field "file" is required');
-        if (!title?.trim()) throw new BadRequestException('Field "title" is required');
-
+        if (!file) throw new BadRequestException('Field "file" wajib diisi.');
+        if (!dto.title?.trim()) throw new BadRequestException('Field "title" wajib diisi.');
         return this.knowledgeBase.uploadDocument({
-        file,
-        title: title.trim(),
-        attributeId,
-        levelId,
-        userId: user.id,
-        queueIngestion: async (sourceId) => {
-            await this.ingestionQueue.add(
-            'ingest-document',
-            { sourceId },
-            {
-                jobId: `ingest-${sourceId}`,
-                attempts: 3,
-                backoff: { type: 'exponential', delay: 2_000 },
-                removeOnComplete: 500,
-                removeOnFail: 1_000,
-            },
-            );
-        },
+        file, title: dto.title.trim(), attributeId: dto.attributeId, levelId: dto.levelId, userId: user.id,
+        queueIngestion: (sourceId) => this.enqueueIngestion(sourceId),
         });
     }
 
     @Post('admin/knowledge/search')
-    @Roles(UserRole.ADMIN)
     search(@Body() dto: SearchKnowledgeDto, @CurrentUser() user: AuthenticatedUser) {
         return this.knowledgeBase.searchAndAnswer(dto, user.id);
     }
 
-    @Get('admin/knowledge-sources/:id')
-    @Roles(UserRole.ADMIN)
+    @Get('admin/knowledge-sources/:id/ingestion-status')
     sourceStatus(@Param('id', ParseUUIDPipe) id: string) {
         return this.knowledgeBase.getSourceStatus(id);
     }
 
+    @Post('admin/knowledge-sources/:id/reprocess')
+    reprocess(@Param('id', ParseUUIDPipe) id: string) {
+        return this.knowledgeBase.requeueIngestion(id, (sourceId) => this.enqueueIngestion(sourceId));
+    }
+
+    @Post('admin/knowledge-sources/:id/verify')
+    verify(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthenticatedUser) {
+        return this.knowledgeBase.verifySource(id, user.id);
+    }
+
+    @Get('admin/knowledge-sources/:id/chunks')
+    chunks(@Param('id', ParseUUIDPipe) id: string) {
+        return this.knowledgeBase.listChunks(id);
+    }
+
     @Get('admin/ai-runs/:id')
-    @Roles(UserRole.ADMIN)
     aiRun(@Param('id', ParseUUIDPipe) id: string) {
         return this.knowledgeBase.getAiRun(id);
+    }
+
+    private async enqueueIngestion(sourceId: string) {
+        await this.ingestionQueue.add('ingest-document', { sourceId }, {
+        jobId: `ingest-${sourceId}-${Date.now()}`,
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 2_000 },
+        removeOnComplete: 500,
+        removeOnFail: 1_000,
+        });
     }
 }
