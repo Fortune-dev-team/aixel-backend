@@ -1,6 +1,6 @@
 services:
   postgres:
-    image: aixel-postgres:pg17
+    image: pgvector/pgvector:pg17
     build:
       context: .
       dockerfile: Dockerfile.postgres
@@ -8,7 +8,7 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: password
+      POSTGRES_PASSWORD: postgres
       POSTGRES_DB: aixel_db
     ports:
       - '5432:5432'

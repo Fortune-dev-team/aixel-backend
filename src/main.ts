@@ -14,6 +14,7 @@ import {
 import helmet from 'helmet';
 import compression from 'compression';
 import cookieParser from 'cookie-parser';
+import type { NextFunction, Request, Response } from 'express';
 
 import { AppModule } from './app.module';
 
@@ -69,6 +70,14 @@ async function bootstrap() {
     document,
     { jsonDocumentUrl: 'api/docs-json' },
   );
+
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    if (req.method === 'GET' && req.path === '/') {
+      return res.redirect('/api/docs');
+    }
+
+    next();
+  });
 
   await app.listen(process.env.PORT ?? 5000);
 }
