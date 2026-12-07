@@ -33,7 +33,9 @@ interface GenerationJobData { runId: string; kind: GenerationKind; userId: strin
 
     async enqueueRubric(userId: string, dto: GenerateRubricDto) {
         await this.assertScope(dto.attributeId, dto.levelId);
-        return this.enqueue('RUBRIC', userId, dto.attributeId, dto.levelId, dto);
+        this.validateRubricSeed(dto);
+        const query = dto.query?.trim() || this.buildRubricQuery(dto);
+        return this.enqueue('RUBRIC', userId, dto.attributeId, dto.levelId, { ...dto, query });
     }
 
     private async enqueue(kind: GenerationKind, userId: string, attributeId: string, levelId: string, input: object) {
@@ -118,6 +120,9 @@ interface GenerationJobData { runId: string; kind: GenerationKind; userId: strin
         '', '<APPROVED_KNOWLEDGE_CONTEXT>', context, '</APPROVED_KNOWLEDGE_CONTEXT>', '',
         `INPUT:\n${JSON.stringify(input)}`,
         ];
+        if (kind === 'RUBRIC' && Array.isArray(input.criteria)) {
+        common.push('Gunakan kriteria pada INPUT.criteria sebagai acuan: pertahankan jumlah kriteria, nama, deskripsi yang diberikan, dan bobotnya. Gunakan deskriptor input sebagai petunjuk, lalu susun deskriptor skor 1-4 yang terukur dan didukung konteks sumber.');
+        }
         const format = kind === 'MATERIAL'
         ? `JSON schema: {"title":"...","summary_md":"Markdown materi lengkap, gunakan sitasi [S#] pada klaim","learning_objectives":["..."],"needs_review":false,"review_reason":null}`
         : `JSON schema: {"name":"...","criteria":[{"name":"...","description":"...","weight":1,"descriptors":[{"score":1,"label":"Benchmark","descriptor":"..."},{"score":2,"label":"Milestone dasar","descriptor":"..."},{"score":3,"label":"Milestone lanjutan","descriptor":"..."},{"score":4,"label":"Capstone","descriptor":"..."}],"source_refs":["S1"]}],"needs_review":false,"review_reason":null}. Total weight seluruh kriteria harus 1.0; setiap kriteria wajib memiliki deskriptor skor 1-4.`;
@@ -191,6 +196,19 @@ interface GenerationJobData { runId: string; kind: GenerationKind; userId: strin
     private async persistRubric(data: GenerationJobData, run: any, output: any) {
         this.assertNeedsReview(output);
         if (!Array.isArray(output.criteria) || output.criteria.length < 2) throw new BadRequestException('Rubrik minimal harus memiliki dua kriteria.');
+        const seedCriteria = Array.isArray(data.input.criteria) ? data.input.criteria : undefined;
+        if (seedCriteria) {
+        if (output.criteria.length !== seedCriteria.length) throw new BadRequestException('Jumlah kriteria hasil AI harus sama dengan jumlah kriteria input.');
+        output.criteria = output.criteria.map((generated: any, index: number) => {
+            const seed = seedCriteria[index] as Record<string, unknown>;
+            return {
+            ...generated,
+            name: seed.name,
+            description: seed.description ?? generated.description,
+            weight: Number(seed.weight),
+            };
+        });
+        }
         const totalWeight = output.criteria.reduce((sum: number, criterion: any) => sum + Number(criterion.weight ?? 0), 0);
         if (Math.abs(totalWeight - 1) > 0.03) throw new BadRequestException('Bobot kriteria rubrik harus berjumlah 1.0.');
         const rubricId = randomUUID();
@@ -201,7 +219,7 @@ interface GenerationJobData { runId: string; kind: GenerationKind; userId: strin
         await manager.query(
             `INSERT INTO rubrics (id,attribute_id,level_id,rubric_type,name,version,status,origin,generation_run_id,scale_max,created_by,created_at,updated_at)
             VALUES ($1,$2,$3,$4,$5,1,'DRAFT','AI',$6,4,$7,now(),now())`,
-            [rubricId, run.attribute_id, run.level_id, data.input.rubricType ?? 'SELF_ASSESSMENT', output.name ?? data.input.name, data.runId, data.userId],
+            [rubricId, run.attribute_id, run.level_id, data.input.rubricType ?? 'SELF_ASSESSMENT', data.input.name ?? output.name, data.runId, data.userId],
         );
         for (let index = 0; index < output.criteria.length; index += 1) {
             const criterion = output.criteria[index];
@@ -410,6 +428,34 @@ interface GenerationJobData { runId: string; kind: GenerationKind; userId: strin
     private async assertScope(attributeId: string, levelId: string) {
         const [level] = await this.getLevel(levelId);
         if (level.attribute_id !== attributeId) throw new BadRequestException('Level tidak sesuai dengan attribute.');
+    }
+
+    private buildRubricQuery(dto: GenerateRubricDto): string {
+        const criterionDetails = (dto.criteria ?? []).flatMap((criterion) => [
+        criterion.name,
+        criterion.description,
+        ...criterion.descriptors.map((descriptor) => descriptor.descriptor),
+        ]);
+        return [dto.name, ...criterionDetails].filter(Boolean).join('\n');
+    }
+
+    private validateRubricSeed(dto: GenerateRubricDto) {
+        if (!dto.criteria) {
+        if (!dto.query?.trim()) throw new BadRequestException('Isi query atau criteria sebagai acuan RAG.');
+        return;
+        }
+        const totalWeight = dto.criteria.reduce((sum, criterion) => sum + Number(criterion.weight), 0);
+        if (Math.abs(totalWeight - 1) > 0.03) throw new BadRequestException('Bobot seluruh kriteria harus berjumlah 1.0.');
+        for (const criterion of dto.criteria) {
+        if (!criterion.name.trim()) throw new BadRequestException('Nama kriteria rubrik wajib diisi.');
+        const scores = criterion.descriptors.map((descriptor) => Number(descriptor.score));
+        if (new Set(scores).size !== 4 || ![1, 2, 3, 4].every((score) => scores.includes(score))) {
+            throw new BadRequestException('Setiap kriteria harus memiliki tepat satu deskriptor untuk skor 1, 2, 3, dan 4.');
+        }
+        if (criterion.descriptors.some((descriptor) => !descriptor.descriptor.trim())) {
+            throw new BadRequestException('Deskriptor rubrik tidak boleh kosong.');
+        }
+        }
     }
 
     private async markFailed(runId: string, error: unknown) {

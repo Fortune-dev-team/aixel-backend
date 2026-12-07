@@ -1,7 +1,19 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsOptional, IsString, IsUrl, MaxLength } from 'class-validator';
+import { IsEmail, IsOptional, IsString, IsUrl, MaxLength } from 'class-validator';
 
 export class UpdateProfileDto {
+  @ApiPropertyOptional({ maxLength: 150, example: 'Alex Santoso' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(150)
+  full_name?: string;
+
+  @ApiPropertyOptional({ format: 'email', example: 'alex@example.com' })
+  @IsOptional()
+  @IsEmail()
+  @MaxLength(255)
+  email?: string;
+
   @ApiPropertyOptional({ maxLength: 100, example: 'Software Engineer' })
   @IsOptional()
   @IsString()

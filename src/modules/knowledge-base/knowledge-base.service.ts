@@ -5,10 +5,8 @@ import {
   NotFoundException,
   UnsupportedMediaTypeException,
 } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { createHash, randomUUID } from 'node:crypto';
 import { basename } from 'node:path';
-import { toSql } from 'pgvector';
 import { PDFParse } from 'pdf-parse';
 import mammoth from 'mammoth';
 import { DataSource } from 'typeorm';
@@ -61,7 +59,6 @@ export class KnowledgeBaseService {
     private readonly dataSource: DataSource,
     private readonly ai: AiProviderService,
     private readonly storage: ObjectStorageService,
-    private readonly config: ConfigService,
   ) {}
 
   async uploadDocument(input: {
@@ -123,9 +120,8 @@ export class KnowledgeBaseService {
       await this.dataSource.query(
         `INSERT INTO knowledge_sources
           (id, attribute_id, level_id, title, source_type, origin, file_key,
-           file_mime, storage_key, mime_type, original_filename, status,
-           ingestion_status, uploaded_by, created_by, created_at, updated_at)
-         VALUES ($1,$2,$3,$4,'FILE',$5,$6,$7,$6,$7,$8,'PENDING','QUEUED',$9,$9,now(),now())`,
+           file_mime, status, ingestion_status, uploaded_by, created_at, updated_at)
+         VALUES ($1,$2,$3,$4,'FILE',$5,$6,$7,'PENDING','QUEUED',$8,now(),now())`,
         [
           sourceId,
           input.attributeId,
@@ -134,7 +130,6 @@ export class KnowledgeBaseService {
           safeName,
           fileKey,
           file.mimetype,
-          safeName,
           input.userId,
         ],
       );
@@ -208,45 +203,30 @@ export class KnowledgeBaseService {
         throw new Error('Dokumen tidak mengandung teks yang dapat diekstrak.');
       }
 
-      const embedded: Array<{
-        content: string;
-        vector: number[];
-        model: string;
-      }> = [];
-      for (const content of chunks) {
-        const result = await this.ai.embed(content);
-        embedded.push({
-          content,
-          vector: result.vector,
-          model: result.model,
-        });
-      }
-
       await this.dataSource.transaction(async (manager) => {
         await manager.query(`DELETE FROM knowledge_chunks WHERE source_id=$1`, [
           sourceId,
         ]);
 
-        for (let index = 0; index < embedded.length; index += 1) {
-          const item = embedded[index];
+        for (let index = 0; index < chunks.length; index += 1) {
+          const content = chunks[index];
           await manager.query(
             `INSERT INTO knowledge_chunks
               (id, source_id, attribute_id, level_id, chunk_index, content,
                token_count, embedding, embedding_model, metadata, created_at)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8::vector,$9,$10::jsonb,now())`,
+             VALUES ($1,$2,$3,$4,$5,$6,$7,NULL,$8,$9::jsonb,now())`,
             [
               randomUUID(),
               sourceId,
               source.attribute_id,
               source.level_id,
               index,
-              item.content,
-              Math.ceil(item.content.length / 4),
-              toSql(item.vector),
-              item.model,
+              content,
+              Math.ceil(content.length / 4),
+              'postgres-full-text-v1',
               JSON.stringify({
                 extraction: 'pdf-docx-txt',
-                chunker: 'char-overlap-v1',
+                chunker: 'char-overlap-v1', retrieval: 'postgres-full-text',
               }),
             ],
           );
@@ -276,23 +256,15 @@ export class KnowledgeBaseService {
   }
 
   async retrieve(dto: SearchKnowledgeDto): Promise<RetrievedKnowledgeChunk[]> {
-    const queryEmbedding = await this.ai.embed(dto.query);
-    const minSimilarity = Number(
-      this.config.get<string>('RAG_MIN_SIMILARITY', '0.55'),
-    );
-    if (
-      !Number.isFinite(minSimilarity) ||
-      minSimilarity < 0 ||
-      minSimilarity > 1
-    ) {
-      throw new BadRequestException(
-        'RAG_MIN_SIMILARITY harus berada pada rentang 0 sampai 1.',
-      );
-    }
-
-    const rows = (await this.dataSource.query(
+    const candidateLimit = Math.min((dto.topK ?? 5) * 4, 40);
+    const searchQuery = this.buildSearchQuery(dto.query);
+    let rows = (await this.dataSource.query(
       `SELECT kc.id, kc.source_id, ks.title, ks.url, kc.content,
-              (1 - (kc.embedding <=> $1::vector))::float AS similarity
+              ts_rank_cd(
+                to_tsvector('simple', coalesce(kc.content, '')),
+                websearch_to_tsquery('simple', $1),
+                32
+              )::float AS similarity
        FROM knowledge_chunks kc
        INNER JOIN knowledge_sources ks ON ks.id=kc.source_id
        WHERE ks.deleted_at IS NULL
@@ -301,15 +273,35 @@ export class KnowledgeBaseService {
          AND ks.ingestion_status='READY'
          AND ks.attribute_id=$2
          AND ks.level_id=$3
-       ORDER BY kc.embedding <=> $1::vector
+         AND to_tsvector('simple', coalesce(kc.content, '')) @@ websearch_to_tsquery('simple', $1)
+       ORDER BY similarity DESC, kc.chunk_index ASC
        LIMIT $4`,
       [
-        toSql(queryEmbedding.vector),
+        searchQuery,
         dto.attributeId,
         dto.levelId,
-        Math.min((dto.topK ?? 5) * 3, 30),
+        candidateLimit,
       ],
     )) as RetrievedKnowledgeChunkRow[];
+
+    // A scoped fallback keeps RAG useful when the question uses different
+    // wording from the source. It never leaves the selected attribute/level.
+    if (!rows.length) {
+      rows = (await this.dataSource.query(
+        `SELECT kc.id, kc.source_id, ks.title, ks.url, kc.content, 0::float AS similarity
+         FROM knowledge_chunks kc
+         INNER JOIN knowledge_sources ks ON ks.id=kc.source_id
+         WHERE ks.deleted_at IS NULL
+           AND ks.status='ACTIVE'
+           AND ks.verified_at IS NOT NULL
+           AND ks.ingestion_status='READY'
+           AND ks.attribute_id=$1
+           AND ks.level_id=$2
+         ORDER BY kc.chunk_index ASC
+         LIMIT $3`,
+        [dto.attributeId, dto.levelId, candidateLimit],
+      )) as RetrievedKnowledgeChunkRow[];
+    }
 
     const candidates = rows
       .map((row) => ({
@@ -317,10 +309,7 @@ export class KnowledgeBaseService {
         title: row.title ?? 'Untitled source',
         similarity: Number(row.similarity),
       }))
-      .filter(
-        (row) =>
-          Number.isFinite(row.similarity) && row.similarity >= minSimilarity,
-      );
+      .filter((row) => Number.isFinite(row.similarity));
 
     return this.rerankChunks(dto.query, candidates, dto.topK ?? 5);
   }
@@ -337,7 +326,7 @@ export class KnowledgeBaseService {
     return candidates
       .map((chunk) => {
         const contentTerms = new Set(
-          chunk.content.toLocaleLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? [],
+          `${chunk.title} ${chunk.content}`.toLocaleLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? [],
         );
         const overlap = terms.size
           ? [...terms].filter((term) => contentTerms.has(term)).length /
@@ -346,13 +335,23 @@ export class KnowledgeBaseService {
         return {
           ...chunk,
           rerank_score: Number(
-            (chunk.similarity * 0.85 + overlap * 0.15).toFixed(6),
+            (chunk.similarity * 0.7 + overlap * 0.3).toFixed(6),
           ),
         };
       })
       .sort((a, b) => b.rerank_score - a.rerank_score)
       .slice(0, topK)
       .map((chunk, index) => ({ ...chunk, rank: index + 1 }));
+  }
+
+  private buildSearchQuery(query: string): string {
+    const ignored = new Set([
+      'buat', 'soal', 'assessment', 'untuk', 'dengan', 'yang', 'dan',
+      'atau', 'pada', 'dari', 'level', 'materi', 'tentang', 'aixel',
+    ]);
+    const terms = query.match(/[\p{L}\p{N}]{3,}/gu) ?? [];
+    const focused = terms.filter((term) => !ignored.has(term.toLocaleLowerCase()));
+    return (focused.length ? focused : terms).join(' ') || query;
   }
 
   async searchAndAnswer(dto: SearchKnowledgeDto, userId: string) {

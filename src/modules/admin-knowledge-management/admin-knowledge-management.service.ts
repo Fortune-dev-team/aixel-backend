@@ -28,6 +28,7 @@ const KNOWLEDGE_SOURCE_SELECT = {
   file_mime: true,
   status: true,
   ingestion_error: true,
+  ingestion_status: true,
   link_status: true,
   last_link_checked_at: true,
   verified_at: true,
@@ -761,11 +762,25 @@ export class AdminKnowledgeManagementService {
   ) {
     const before = await this.getActiveSourceForMutation(id);
 
+    // RAG retrieval only considers sources that are ingested and verified.
+    // The old toggle changed status to ACTIVE while leaving verification
+    // unset, making every subsequent generate request return zero chunks.
+    if (status === 'ACTIVE') {
+      if (before.ingestion_status !== 'READY') {
+        throw new BadRequestException(
+          'Sumber belum siap digunakan. Tunggu ingestion selesai sebelum mengaktifkan sumber.',
+        );
+      }
+    }
+
     const updated = await this.prisma.$transaction(async (tx) => {
       const row = await tx.knowledgeSources.update({
         where: { id },
         data: {
           status,
+          ...(status === 'ACTIVE'
+            ? { verified_at: new Date(), verified_by: adminId }
+            : {}),
         },
         select: KNOWLEDGE_SOURCE_SELECT,
       });

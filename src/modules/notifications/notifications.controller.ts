@@ -31,7 +31,7 @@ import { NotificationsService } from './notifications.service';
 @ApiBearerAuth()
 @Controller('notifications')
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Roles(UserRole.TEAM, UserRole.ADMIN)
+@Roles(UserRole.TEAM, UserRole.MENTOR, UserRole.ADMIN)
 export class NotificationsController {
   constructor(private readonly notificationsService: NotificationsService) {}
 

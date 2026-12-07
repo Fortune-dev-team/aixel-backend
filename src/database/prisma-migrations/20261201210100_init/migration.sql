@@ -1,9 +1,6 @@
 -- CreateSchema
 CREATE SCHEMA IF NOT EXISTS "public";
 
--- CreateExtension
-CREATE EXTENSION IF NOT EXISTS "vector";
-
 -- CreateTable
 CREATE TABLE "users" (
     "id" UUID NOT NULL,
@@ -134,6 +131,7 @@ CREATE TABLE "knowledge_sources" (
     "file_mime" TEXT,
     "status" TEXT,
     "ingestion_error" TEXT,
+    "ingestion_status" varchar(50) NOT NULL DEFAULT 'PENDING',
     "link_status" TEXT,
     "last_link_checked_at" TIMESTAMPTZ(6),
     "verified_at" TIMESTAMPTZ(6),
@@ -155,7 +153,7 @@ CREATE TABLE "knowledge_chunks" (
     "chunk_index" INTEGER DEFAULT 0,
     "content" TEXT,
     "token_count" INTEGER,
-    "embedding" vector,
+    "embedding" TEXT,
     "embedding_model" TEXT,
     "metadata" JSONB,
     "created_at" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,

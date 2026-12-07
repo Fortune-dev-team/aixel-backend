@@ -6,7 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import { DataSource, EntityManager, In, IsNull, MoreThan } from 'typeorm';
+import { DataSource, EntityManager, In, IsNull } from 'typeorm';
 import type { AuthenticatedUser } from '../auth/interfaces/authenticated-user.interface';
 import {
   AttributeLevel,
@@ -22,7 +22,6 @@ import type { CreateMentorRequestDto } from './dto/create-mentor-request.dto';
 import type { RejectMentorRequestDto } from './dto/respond-mentor-request.dto';
 
 const ACTIVE_REQUEST_STATUSES = ['PENDING', 'ACCEPTED'];
-const TERMINAL_REQUEST_STATUSES = ['REJECTED', 'CANCELLED', 'EXPIRED'];
 
 interface SlotInput {
   startAt: string;
@@ -159,7 +158,6 @@ export class MentoringService {
 
       const requestId = randomUUID();
       const interviewId = randomUUID();
-      const now = new Date();
 
       const request = manager.getRepository(MentorRequest).create({
         id: requestId,
@@ -222,10 +220,15 @@ export class MentoringService {
       where.status = status.toUpperCase();
     }
 
-    return this.dataSource.getRepository(MentorRequest).find({
+    const requests = await this.dataSource.getRepository(MentorRequest).find({
       where,
       order: { createdAt: 'DESC' },
     });
+    return Promise.all(
+      requests.map((request) =>
+        this.getRequestForUser(this.dataSource.manager, request.id, user.id),
+      ),
+    );
   }
 
   async listMentorInbox(user: AuthenticatedUser, status?: string) {
@@ -236,10 +239,15 @@ export class MentoringService {
       where.status = 'PENDING';
     }
 
-    return this.dataSource.getRepository(MentorRequest).find({
+    const requests = await this.dataSource.getRepository(MentorRequest).find({
       where,
       order: { createdAt: 'ASC' },
     });
+    return Promise.all(
+      requests.map((request) =>
+        this.getRequestForUser(this.dataSource.manager, request.id, user.id),
+      ),
+    );
   }
 
   async getRequest(user: AuthenticatedUser, requestId: string) {
@@ -407,6 +415,20 @@ export class MentoringService {
       where: { mentorRequestId: request.id },
     });
 
+    const [menteeRows, mentorRows, attributeRows] = await Promise.all([
+      manager.query(
+        'SELECT id, full_name AS "fullName" FROM users WHERE id = $1',
+        [request.menteeId],
+      ),
+      manager.query(
+        'SELECT id, full_name AS "fullName" FROM users WHERE id = $1',
+        [request.mentorId],
+      ),
+      manager.query(
+        'SELECT id, name FROM attributes WHERE id = $1',
+        [request.attributeId],
+      ),
+    ]);
     const slots = interview
       ? await manager.getRepository(InterviewSlot).find({
           where: { interviewId: interview.id },
@@ -414,7 +436,13 @@ export class MentoringService {
         })
       : [];
 
-    return { ...request, interview: interview ? { ...interview, slots } : null };
+    return {
+      ...request,
+      mentee: menteeRows[0] ?? null,
+      mentor: mentorRows[0] ?? null,
+      attribute: attributeRows[0] ?? null,
+      interview: interview ? { ...interview, slots } : null,
+    };
   }
 
   private async findPassedLevelTwo(

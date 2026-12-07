@@ -24,6 +24,71 @@ interface MentorRow {
 export class MentorService {
   constructor(private readonly dataSource: DataSource) {}
 
+  async getInterviewRubrics(mentor: AuthenticatedUser) {
+    const rubrics = await this.dataSource.query(
+      `
+        SELECT DISTINCT r.id, r.attribute_id, r.name, r.version, r.scale_max,
+               a.name AS attribute_name
+        FROM rubrics r
+        LEFT JOIN attributes a ON a.id = r.attribute_id
+        WHERE r.rubric_type = 'INTERVIEW'
+          AND r.status = 'APPROVED'
+          AND EXISTS (
+            SELECT 1
+            FROM member_attributes active_ma
+            WHERE active_ma.user_id = $1
+              AND active_ma.status = 'ACTIVE'
+              AND active_ma.is_accepting_mentees IS TRUE
+              AND (active_ma.expires_at IS NULL OR active_ma.expires_at > NOW())
+          )
+          AND (
+            r.attribute_id IS NULL
+            OR EXISTS (
+              SELECT 1
+              FROM member_attributes ma
+              WHERE ma.user_id = $1
+                AND ma.attribute_id = r.attribute_id
+                AND ma.status = 'ACTIVE'
+                AND ma.is_accepting_mentees IS TRUE
+                AND (ma.expires_at IS NULL OR ma.expires_at > NOW())
+            )
+          )
+        ORDER BY a.name NULLS FIRST, r.version DESC
+      `,
+      [mentor.id],
+    );
+    if (!rubrics.length) return { data: [] };
+
+    const data = await Promise.all(
+      rubrics.map(async (rubric: { id: string }) => {
+        const criteria = await this.dataSource.query(
+          `
+            SELECT rc.id, rc.name, rc.description, rc.weight, rc.sort_order,
+                   COALESCE(
+                     json_agg(
+                       json_build_object(
+                         'score', rd.score,
+                         'label', rd.label,
+                         'descriptor', rd.descriptor
+                       ) ORDER BY rd.score
+                     ) FILTER (WHERE rd.id IS NOT NULL),
+                     '[]'::json
+                   ) AS descriptors
+            FROM rubric_criteria rc
+            LEFT JOIN rubric_descriptors rd ON rd.criterion_id = rc.id
+            WHERE rc.rubric_id = $1
+            GROUP BY rc.id
+            ORDER BY rc.sort_order, rc.id
+          `,
+          [rubric.id],
+        );
+        return { ...rubric, criteria };
+      }),
+    );
+
+    return { data };
+  }
+
   async getMenteeSummary(menteeId: string, mentor: AuthenticatedUser) {
     if (mentor.id === menteeId) {
       throw new ForbiddenException(

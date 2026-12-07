@@ -2,7 +2,7 @@ import {
   Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post,
   Put, Query, UseGuards,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiBody, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { UserRole } from '../auth/enums/user-role.enum';
@@ -62,6 +62,63 @@ export class AiGenerationController {
     }
 
     @Post('rubrics/generate-draft')
+    @ApiBody({
+        schema: {
+            example: {
+                attributeId: '4a598ee8-f3f0-4dd7-8fa4-b00f14d6ce48',
+                levelId: 'e0f9163b-84d0-44ab-bef8-f5d21109788e',
+                name: 'Rubrik Wawancara Komunikasi',
+                rubricType: 'GENERAL',
+                criteria: [
+                    {
+                        name: 'Kejelasan komunikasi',
+                        description: 'Menyampaikan gagasan secara runtut dan mudah dipahami.',
+                        weight: 0.25,
+                        descriptors: [
+                            { score: 1, label: 'Perlu bimbingan', descriptor: 'Penyampaian sulit dipahami dan tidak runtut.' },
+                            { score: 2, label: 'Berkembang', descriptor: 'Gagasan cukup dipahami, tetapi masih kurang runtut.' },
+                            { score: 3, label: 'Cakap', descriptor: 'Gagasan disampaikan dengan jelas dan runtut.' },
+                            { score: 4, label: 'Unggul', descriptor: 'Gagasan sangat jelas, runtut, dan disesuaikan dengan pendengar.' },
+                        ],
+                    },
+                    {
+                        name: 'Mendengarkan aktif',
+                        description: 'Memahami lawan bicara dan menanggapi secara relevan.',
+                        weight: 0.25,
+                        descriptors: [
+                            { score: 1, label: 'Perlu bimbingan', descriptor: 'Sering tidak menanggapi inti pembicaraan.' },
+                            { score: 2, label: 'Berkembang', descriptor: 'Menanggapi sebagian isi pembicaraan dengan arahan.' },
+                            { score: 3, label: 'Cakap', descriptor: 'Menanggapi isi pembicaraan secara relevan.' },
+                            { score: 4, label: 'Unggul', descriptor: 'Merangkum dan menanggapi inti pembicaraan dengan empati.' },
+                        ],
+                    },
+                    {
+                        name: 'Empati',
+                        description: 'Mempertimbangkan perspektif dan kebutuhan orang lain.',
+                        weight: 0.25,
+                        descriptors: [
+                            { score: 1, label: 'Perlu bimbingan', descriptor: 'Belum menunjukkan upaya memahami perspektif orang lain.' },
+                            { score: 2, label: 'Berkembang', descriptor: 'Mulai mempertimbangkan perspektif orang lain.' },
+                            { score: 3, label: 'Cakap', descriptor: 'Menunjukkan pemahaman terhadap perspektif orang lain.' },
+                            { score: 4, label: 'Unggul', descriptor: 'Menyesuaikan komunikasi dengan perspektif dan kebutuhan orang lain.' },
+                        ],
+                    },
+                    {
+                        name: 'Tindak lanjut',
+                        description: 'Mengubah komunikasi menjadi langkah atau kesepakatan yang jelas.',
+                        weight: 0.25,
+                        descriptors: [
+                            { score: 1, label: 'Perlu bimbingan', descriptor: 'Tidak merumuskan langkah tindak lanjut.' },
+                            { score: 2, label: 'Berkembang', descriptor: 'Menyebutkan tindak lanjut, tetapi belum spesifik.' },
+                            { score: 3, label: 'Cakap', descriptor: 'Menetapkan tindak lanjut yang jelas dan relevan.' },
+                            { score: 4, label: 'Unggul', descriptor: 'Menyepakati tindak lanjut terukur beserta pihak dan waktunya.' },
+                        ],
+                    },
+                ],
+            },
+        },
+    })
+    @ApiOperation({ summary: 'Generate a RAG-grounded rubric draft from frontend rubric criteria' })
     generateRubric(@CurrentUser() user: AuthenticatedUser, @Body() dto: GenerateRubricDto) {
         return this.service.enqueueRubric(user.id, dto);
     }

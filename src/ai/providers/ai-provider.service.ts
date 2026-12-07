@@ -155,8 +155,8 @@ export class AiProviderService {
           contents: [{ parts: [{ text: prompt }] }],
         }),
       },
-      90_000,
-      3,
+      Number(this.config.get<string>('LLM_REQUEST_TIMEOUT_MS', '45_000')),
+      0,
     );
 
     const text = response.candidates?.[0]?.content?.parts

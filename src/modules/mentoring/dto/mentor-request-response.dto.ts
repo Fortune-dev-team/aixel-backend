@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class InterviewSlotResponseDto {
   @ApiProperty({ format: 'uuid' })
@@ -103,6 +103,15 @@ export class MentorRequestResponseDto {
 
   @ApiProperty({ type: Date, format: 'date-time' })
   createdAt!: Date;
+
+  @ApiPropertyOptional({ type: Object, nullable: true })
+  mentee?: { id: string; fullName: string | null } | null;
+
+  @ApiPropertyOptional({ type: Object, nullable: true })
+  mentor?: { id: string; fullName: string | null } | null;
+
+  @ApiPropertyOptional({ type: Object, nullable: true })
+  attribute?: { id: string; name: string | null } | null;
 
   @ApiProperty({ type: MentorRequestInterviewResponseDto, nullable: true })
   interview?: MentorRequestInterviewResponseDto | null;

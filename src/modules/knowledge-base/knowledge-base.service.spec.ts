@@ -12,7 +12,7 @@ describe('KnowledgeBaseService', () => {
         expect(chunks[0].slice(-350)).toBe(chunks[1].slice(0, 350));
     });
 
-    it('reranks by semantic similarity plus lexical overlap and respects topK', () => {
+    it('reranks full-text results by lexical score plus term overlap and respects topK', () => {
         const candidates = [
         { id: '1', source_id: 's1', title: 'A', url: null, content: 'database indexing query planner', similarity: 0.82 },
         { id: '2', source_id: 's2', title: 'B', url: null, content: 'unrelated cooking recipe ingredients', similarity: 0.84 },

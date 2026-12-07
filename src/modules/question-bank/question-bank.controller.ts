@@ -16,6 +16,7 @@ import type { AuthenticatedUser } from '../auth/interfaces/authenticated-user.in
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { CreateQuestionDto } from './dto/create-question.dto';
+import { GenerateQuestionDto } from './dto/generate-question.dto';
 import { QuestionBankService } from './question-bank.service';
 
 @Controller()
@@ -36,6 +37,31 @@ export class QuestionBankController {
   @Roles(UserRole.ADMIN)
   create(@Body() dto: CreateQuestionDto, @CurrentUser() admin: AuthenticatedUser) {
     return this.questions.create(dto, admin.id);
+  }
+
+  @Post('admin/question-bank/generate-preview')
+  @Roles(UserRole.ADMIN)
+  generatePreview(@Body() dto: GenerateQuestionDto) {
+    return this.questions.generatePreview(dto);
+  }
+
+  @Post('admin/question-bank/generate')
+  @Roles(UserRole.ADMIN)
+  generateAndSave(
+    @Body() dto: GenerateQuestionDto,
+    @CurrentUser() admin: AuthenticatedUser,
+  ) {
+    return this.questions.generateAndSave(dto, admin.id);
+  }
+
+  @Patch('admin/question-bank/:id')
+  @Roles(UserRole.ADMIN)
+  update(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: CreateQuestionDto,
+    @CurrentUser() admin: AuthenticatedUser,
+  ) {
+    return this.questions.update(id, dto, admin.id);
   }
 
   @Patch('admin/question-bank/:id/approve')
